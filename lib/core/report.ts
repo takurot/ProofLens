@@ -1,0 +1,141 @@
+import { createHash } from 'node:crypto';
+import { version } from '../../package.json';
+import { evaluate, parseExpression, scenarios, unconstrained, type Expr } from './expression';
+import { generate } from './generate';
+import { parseRule, type Rule } from './input';
+import { LEAN_VERSION, runLean, type Run } from './runner';
+
+type ExitCode = 0 | 1 | 2;
+type TheoremStatus = 'proved' | 'counterexample' | 'unproved' | 'error' | 'inconsistent';
+type RowStatus = 'failure' | 'undetermined' | 'match' | 'mismatch';
+type Case = ReturnType<typeof scenarios>[number];
+type Assertion = { id: string; expr: Expr };
+
+function hash(input: Uint8Array | string) {
+  return createHash('sha256').update(input).digest('hex');
+}
+
+function prepare(rule: Rule) {
+  const parse = (source: string, field: string, assertion = false) => {
+    try {
+      return parseExpression(source, rule.inputs, assertion);
+    } catch {
+      throw new Error(field + ': invalid boolean expression');
+    }
+  };
+  return {
+    baseline: rule.baseline === undefined ? undefined : parse(rule.baseline, 'baseline'),
+    candidate: parse(rule.candidate, 'candidate'),
+    assertions: rule.invariants.map(({ id, assert }, i) => ({
+      id, expr: parse(assert, 'invariants[' + i + '].assert', true),
+    })),
+  };
+}
+
+function readValues(run: Run | undefined, count: number) {
+  if (run?.kind !== 'success' || run.stderr.trim()) return undefined;
+  try {
+    const output: unknown = JSON.parse(run.stdout);
+    return Array.isArray(output) && output.length === count && output.every(v => typeof v === 'boolean')
+      ? output as boolean[]
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function theoremStatus(run: Run | undefined, counterexamples: string[], evaluated: boolean): TheoremStatus {
+  if (run?.kind === 'success' && !run.stdout.trim() && !run.stderr.trim()) {
+    return counterexamples.length ? 'inconsistent' : 'proved';
+  }
+  if (run?.kind === 'failed') {
+    const diagnostic = run.stdout + run.stderr;
+    const prefix = /^Proof\.lean:2:\d+: error: /;
+    if (!prefix.test(diagnostic) || /\n[^\n]*\b(?:warning|error):/.test(diagnostic)) return 'error';
+    const message = diagnostic.replace(prefix, '');
+    if (/^Tactic `decide` proved that the proposition\n[\s\S]+\nis false\s*$/.test(message)) {
+      if (counterexamples.length) return 'counterexample';
+      return evaluated ? 'inconsistent' : 'unproved';
+    }
+    if (/^unsolved goals\n/.test(message)) return counterexamples.length ? 'counterexample' : 'unproved';
+  }
+  return 'error';
+}
+
+function compareRow(testCase: Case, expected: boolean | null, value?: boolean) {
+  const status: RowStatus = value === undefined ? 'failure'
+    : expected === null ? 'undetermined' : expected === value ? 'match' : 'mismatch';
+  return {
+    ...testCase, expected, value: value ?? null, status,
+    ...(status === 'mismatch' ? { direction: value ? 'overallow' : 'overdeny' } : {}),
+  };
+}
+
+function summarize(rows: readonly ReturnType<typeof compareRow>[]) {
+  const matched = rows.filter(row => row.status === 'match').length;
+  const mismatched = rows.filter(row => row.status === 'mismatch').length;
+  const comparable = matched + mismatched;
+  return {
+    matched, mismatched, comparable, total: rows.length, partial: comparable < rows.length,
+    failed: rows.filter(row => row.status === 'failure').length,
+    undetermined: rows.filter(row => row.status === 'undetermined').length,
+    overallow: rows.filter(row => row.direction === 'overallow').length,
+    overdeny: rows.filter(row => row.direction === 'overdeny').length,
+    rate: comparable ? Number((100 * matched / comparable).toFixed(1)) + '%' : '—',
+  };
+}
+
+function analyze(rule: Rule, cases: readonly Case[], expr: Expr, assertions: readonly Assertion[], runs: readonly Run[]) {
+  const output = readValues(runs[0], cases.length);
+  const inconsistent = output?.some((value, i) => value !== evaluate(expr, cases[i].values));
+  const values = inconsistent ? undefined : output;
+  const rows = cases.map((row, i) => compareRow(row, rule.expected[row.id] ?? null, values?.[i]));
+  const theorems = assertions.map(({ id, expr }, i) => {
+    const counterexamples = values ? cases.filter((row, j) => !evaluate(expr, row.values, values[j])).map(row => row.id) : [];
+    return {
+      id, status: inconsistent ? 'inconsistent' as const : theoremStatus(runs[i + 1], counterexamples, values !== undefined),
+      counterexamples, unconstrained: unconstrained(expr, rule.inputs.length),
+    };
+  });
+  const summary = summarize(rows);
+  const executionError = inconsistent || theorems.some(({ status }) => status === 'inconsistent')
+    ? 'inconsistent' as const
+    : !values || theorems.some(({ status }) => status === 'error') ? 'lean-execution' as const : null;
+  const passed = summary.matched === cases.length && theorems.every(({ status }) => status === 'proved');
+  return { rows, summary, theorems, executionError, passed };
+}
+
+export async function check(input: Uint8Array, run = runLean, signal?: AbortSignal) {
+  const header = { reportVersion: 1 as const, toolVersion: version, leanVersion: LEAN_VERSION, inputHash: hash(input) };
+  let prepared: ReturnType<typeof prepare>;
+  let rule: Rule;
+  try {
+    rule = parseRule(input);
+    prepared = prepare(rule);
+  } catch (error) {
+    return { ...header, exitCode: 2 as const, error: 'invalid-input' as const,
+      reason: error instanceof Error ? error.message : 'Invalid rule' };
+  }
+
+  const { baseline: before, candidate: after, assertions } = prepared;
+  const cases = scenarios(rule.inputs.length);
+  const sources = (expr: Expr) => [
+    generate(rule.inputs.length, expr),
+    ...assertions.map(({ expr: assertion }) => generate(rule.inputs.length, expr, assertion)),
+  ];
+  const baselineSources = before === undefined ? [] : sources(before);
+  const generated = [...baselineSources, ...sources(after)];
+  const runs = await run(generated, signal).catch(() => []);
+  const baseline = before === undefined ? null
+    : analyze(rule, cases, before, assertions, runs.slice(0, baselineSources.length));
+  const candidate = analyze(rule, cases, after, assertions, runs.slice(baselineSources.length));
+  const changed = baseline ? candidate.rows.filter(({ value }, i) => {
+    const previous = baseline.rows[i].value;
+    return value !== null && previous !== null && value !== previous;
+  }).map(({ id }) => id) : [];
+  const errors = [baseline?.executionError, candidate.executionError];
+  const error = errors.includes('inconsistent') ? 'inconsistent' : errors.includes('lean-execution') ? 'lean-execution' : null;
+  const exitCode: ExitCode = error ? 2 : candidate.passed ? 0 : 1;
+  return { ...header, exitCode, error, generatedHash: hash(JSON.stringify(generated)),
+    inputs: rule.inputs, baseline, candidate, changed };
+}
