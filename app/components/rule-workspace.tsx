@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { scenarios } from "../../lib/core/expression";
+import { prepareRuleExpressions, scenarios } from "../../lib/core/expression";
 import { parseRule, type Rule } from "../../lib/core/input";
 import type { LeanSource, VerificationReport } from "../../lib/core/report";
 import type { Locale } from "./demo-copy";
@@ -17,6 +17,7 @@ type RuleDocument = { rule: Rule; name: string; bytes?: Uint8Array<ArrayBuffer> 
 export default function RuleWorkspace() {
   const [locale, setLocale] = useState<Locale>("en");
   const [current, setCurrent] = useState<RuleDocument>(() => ({ rule: createExample("feature", "en"), name: "feature.json" }));
+  const [dirty, setDirty] = useState(false);
   const [draftInputs, setDraftInputs] = useState<string>();
   const [review, setReview] = useState(false);
   const [error, setError] = useState<Failure>();
@@ -24,6 +25,7 @@ export default function RuleWorkspace() {
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | undefined>(undefined);
   const revision = useRef(0);
+  const uploadSequence = useRef(0);
 
   const t = ruleWorkspaceCopy[locale];
   const { rule } = current;
@@ -56,16 +58,19 @@ export default function RuleWorkspace() {
   function edit(next: Rule) {
     invalidate();
     setCurrent({ rule: next, name: current.name });
+    setDirty(true);
   }
 
   function replace(next: RuleDocument) {
+    if ((dirty || pendingInputs) && !window.confirm(t.replaceRule)) return;
+    invalidate();
+    setDirty(false);
     setCurrent(next);
     setDraftInputs(undefined);
     setReview(false);
   }
 
   function loadExample(name: Example) {
-    invalidate();
     replace({ rule: createExample(name, locale), name: name + ".json" });
   }
 
@@ -87,12 +92,14 @@ export default function RuleWorkspace() {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
-    const id = invalidate();
+    const id = revision.current;
+    const sequence = ++uploadSequence.current;
+    const isCurrent = () => revision.current === id && uploadSequence.current === sequence;
     try {
       const loaded = await readRuleFile(file);
-      if (revision.current === id) replace({ ...loaded, name: file.name });
+      if (isCurrent()) replace({ ...loaded, name: file.name });
     } catch (cause) {
-      if (revision.current !== id) return;
+      if (!isCurrent()) return;
       const message = cause instanceof Error && !(cause instanceof DOMException) ? cause.message : undefined;
       setError(message ? { kind: "input", message } : { kind: "file" });
     }
@@ -101,7 +108,7 @@ export default function RuleWorkspace() {
   function ruleBytes() {
     const bytes = current.bytes ?? encodeRule(rule);
     try {
-      parseRule(bytes);
+      prepareRuleExpressions(parseRule(bytes));
       return bytes;
     } catch (cause) {
       setError({ kind: "input", message: (cause as Error).message });
@@ -117,6 +124,7 @@ export default function RuleWorkspace() {
     link.download = current.name;
     link.href = url;
     link.click();
+    setDirty(false);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -223,10 +231,10 @@ export default function RuleWorkspace() {
             <p id="rule-input-help" className={styles.help}>{t.inputHelp}</p>
 
             <label htmlFor="rule-baseline">{t.baseline}</label>
-            <input id="rule-baseline" className={styles.expression} aria-describedby="rule-expression-help"
+            <textarea id="rule-baseline" rows={2} className={styles.expression} aria-describedby="rule-expression-help"
               value={rule.baseline ?? ""} onChange={(event) => edit({ ...rule, baseline: event.target.value || undefined })} />
             <label htmlFor="rule-candidate">{t.candidate}</label>
-            <input id="rule-candidate" className={styles.expression} aria-describedby="rule-expression-help"
+            <textarea id="rule-candidate" rows={2} className={styles.expression} aria-describedby="rule-expression-help"
               value={rule.candidate} onChange={(event) => edit({ ...rule, candidate: event.target.value })} />
             <p id="rule-expression-help" className={styles.help}>{t.expressions}</p>
 
@@ -240,7 +248,7 @@ export default function RuleWorkspace() {
                       onChange={(event) => editInvariant(index, "id", event.target.value)} />
                   </label>
                   <label>{t.assertion} {index + 1}
-                    <input className={styles.expression} value={item.assert}
+                    <textarea className={styles.expression} rows={2} value={item.assert}
                       onChange={(event) => editInvariant(index, "assert", event.target.value)} />
                   </label>
                   <button type="button" className="button outline" disabled={rule.invariants.length < 2}

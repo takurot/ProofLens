@@ -1,3 +1,5 @@
+import type { Rule } from './input.ts';
+
 export type Expr = Readonly<
   | { kind: "constant"; value: boolean }
   | { kind: "input"; index: number }
@@ -56,6 +58,25 @@ export function parseExpression(source: string, inputs: readonly string[], asser
   const expression = disjunction(0);
   if (position !== tokens.length) throw new Error("Unexpected trailing token");
   return expression;
+}
+
+export function prepareRuleExpressions(rule: Rule) {
+  function parse(source: string, field: string, assertion = false): Expr {
+    try {
+      return parseExpression(source, rule.inputs, assertion);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Invalid boolean expression';
+      throw new Error(field + ': ' + reason);
+    }
+  }
+
+  return {
+    baseline: rule.baseline === undefined ? undefined : parse(rule.baseline, 'baseline'),
+    candidate: parse(rule.candidate, 'candidate'),
+    assertions: rule.invariants.map(({ id, assert }, i) => ({
+      id, expr: parse(assert, 'invariants[' + i + '].assert', true),
+    })),
+  };
 }
 
 export function evaluate(expr: Expr, values: readonly boolean[], result?: boolean): boolean {

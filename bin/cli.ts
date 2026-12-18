@@ -81,7 +81,11 @@ function printReport(report: Awaited<ReturnType<typeof check>>, json: boolean, d
     console.log(JSON.stringify(report));
   } else if ('candidate' in report) {
     if (report.baseline) {
-      console.log('Changed: ' + (report.changed.join(', ') || 'none'));
+      const compared = report.changedCompared;
+      const total = report.candidate.summary.total;
+      const count = compared === total ? '' : ' (' + compared + '/' + total + ' compared)';
+      const changes = report.changed.join(', ') || (compared === 0 ? 'unavailable' : 'none');
+      console.log('Changed: ' + changes + count);
       describeVariant('Baseline', report.baseline, report.inputs);
     }
     describeVariant('Candidate', report.candidate, report.inputs);

@@ -74,14 +74,16 @@ it('isolates cwd, PATH, secrets and Lean configuration', async () => {
 it('counts bytes across both streams and preserves individual exit results', async () => {
   const runs = await runLean(['5536', '5537', 'bad', 'crash']);
   expect(runs.map(run => run.kind)).toEqual(['success', 'error', 'failed', 'error']);
-  expect(runs[1]).toMatchObject({ error: expect.stringContaining('64 KiB') });
+  expect(runs[1]).toMatchObject({ code: 'lean-output-limit', error: expect.stringContaining('64 KiB') });
 });
 
 it.each(['missing', 'wrong version', 'spawn failure'])('provides installation help on %s', async mode => {
   if (mode === 'missing') rmSync(binary);
   if (mode === 'wrong version') install('4.37.01');
   if (mode === 'spawn failure') writeFileSync(binary, '#!/missing/interpreter\n');
-  expect(await runLean(['env'])).toEqual([{ kind: 'error', error: expect.stringContaining('elan toolchain install leanprover/lean4:v4.37.0') }]);
+  const code = { missing: 'lean-missing', 'wrong version': 'lean-version', 'spawn failure': 'lean-runtime' }[mode];
+  expect(await runLean(['env'])).toEqual([{ kind: 'error', code,
+    error: expect.stringContaining('elan toolchain install leanprover/lean4:v4.37.0') }]);
   expect(existsSync(log)).toBe(false);
 });
 
@@ -101,7 +103,10 @@ it.each(['abort', 'process', 'batch'])('reaps blocked jobs on %s', async mode =>
   const pids = readFileSync(log, 'utf8').trim().split('\n').map(line => Number(line.split(' ')[1]));
   if (mode === 'abort') controller.abort();
   else vi.advanceTimersByTime(mode === 'batch' ? 120000 : 15000);
-  expect((await runs).map(run => run.kind)).toEqual(['error', 'error', mode === 'process' ? 'failed' : 'error']);
+  const results = await runs;
+  expect(results.map(run => run.kind)).toEqual(['error', 'error', mode === 'process' ? 'failed' : 'error']);
+  const code = mode === 'abort' ? 'lean-cancelled' : 'lean-timeout';
+  for (const result of results.slice(0, 2)) expect(result).toMatchObject({ kind: 'error', code });
   for (const pid of pids) expect(() => process.kill(pid, 0)).toThrow();
 });
 

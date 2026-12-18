@@ -15,5 +15,5 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: '修正前または修正後を選択してください。' }, { status: 400 });
   }
 
-  return localJson(await verifyVariant(variant));
+  return localJson(await verifyVariant(variant, request.signal));
 }

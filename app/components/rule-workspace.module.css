@@ -66,7 +66,7 @@
   font-weight: 700;
 }
 
-.definition textarea {
+.definition > textarea:not(.expression) {
   min-height: 108px;
 }
 
@@ -127,7 +127,15 @@
   font-weight: 700;
 }
 
-.invariant input {
+textarea.expression {
+  display: block;
+  min-height: 0;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.invariant input,
+.invariant textarea {
   display: block;
   margin-top: 4px;
 }

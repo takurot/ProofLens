@@ -14,13 +14,13 @@ let directory: string;
 beforeEach(() => { directory = mkdtempSync(join(tmpdir(), 'prooflens-cli-test-')); });
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
-function run(args: string[], cwd = directory, offline = false) {
+function run(args: string[], cwd = directory, offline = false, temp?: string) {
   const sandbox = offline && process.platform === 'darwin';
   const executable = sandbox ? '/usr/bin/sandbox-exec' : cli;
   const command = sandbox ? ['-p', '(version 1) (allow default) (deny network*)', cli, ...args] : args;
   const result = spawnSync(executable, command, {
     cwd, encoding: 'utf8', timeout: 30_000,
-    env: { PATH: dirname(process.execPath) + ':/usr/bin:/bin', NODE_ENV: 'test' },
+    env: { PATH: dirname(process.execPath) + ':/usr/bin:/bin', NODE_ENV: 'test', TMPDIR: temp },
   });
   if (result.error) throw result.error;
   return result;
@@ -143,3 +143,28 @@ it('T07 produces byte-identical output from distinct working directories without
   expect(first.stdout).not.toContain(fixture(feature).requirement);
   expect(first.stdout).not.toContain(directory);
 }, 65_000);
+
+it('does not present failed evaluations as unchanged and reports the cause in JSON', () => {
+  const blockedTemp = join(directory, 'blocked-temp');
+  writeFileSync(blockedTemp, 'not a directory');
+  const result = run(['check', feature], directory, false, blockedTemp);
+  expect(result.status).toBe(2);
+  expect(result.stdout).toContain('Changed: unavailable (0/4 compared)');
+  const json = run(['check', feature, '--json'], directory, false, blockedTemp);
+  expect(json.status).toBe(2);
+  expect(JSON.parse(json.stdout)).toMatchObject({
+    error: 'lean-execution', changedCompared: 0,
+    diagnostics: expect.arrayContaining([
+      { variant: 'baseline', code: 'lean-temp' }, { variant: 'candidate', code: 'lean-temp' },
+    ]),
+  });
+  expect(json.stdout).not.toContain(blockedTemp);
+}, 35_000);
+
+it('prints no changes only if all outputs could be compared', () => {
+  const rule = fixture(feature);
+  const input = save('same.json', { ...rule, baseline: rule.candidate, expected: {} });
+  const result = run(['check', input]);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('Changed: none');
+}, 35_000);

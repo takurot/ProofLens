@@ -11,10 +11,22 @@ const filters: readonly Filter[] = ["all", "mismatch", "changed", "counterexampl
 
 const copy = {
   en: {
+    setup: "Install the required version with",
+    diagnostics: {
+      "lean-missing": "Lean is missing from the default Elan home (~/.elan).",
+      "lean-version": "The installed Lean version does not match the required version.",
+      "lean-timeout": "Lean did not finish in time.",
+      "lean-cancelled": "Lean verification was cancelled.",
+      "lean-temp": "Lean could not use the temporary directory.",
+      "lean-output-limit": "Lean exceeded the output limit.",
+      "lean-runtime": "Lean could not start or terminated unexpectedly.",
+      "lean-invalid-output": "Lean returned an invalid result.",
+      "lean-proof-error": "Lean could not complete the proof.",
+    },
     title: "Verification results", baseline: "Baseline", candidate: "Candidate",
     all: "All cases", mismatch: "Mismatches", changed: "Changed cases", counterexamples: "Counterexamples",
     case: "Case", expected: "Expected", status: "Status", partial: "Partial comparison",
-    related: "Counterexamples", noRows: "No cases match this filter.", details: "Case details",
+    related: "Counterexamples", noRows: "No cases match this filter.", details: "Case details", back: "Back to case",
     sources: "Generated Lean", evaluation: "Evaluation", yes: "True", no: "False", unknown: "—",
     match: "✓ Match", overallow: "✕ Overallow", overdeny: "✕ Overdeny", failure: "! Unavailable",
     undetermined: "? Unspecified", proved: "✓ Proved", counterexample: "✕ Counterexample",
@@ -24,10 +36,22 @@ const copy = {
     selected: "Changed", filters: "Case filters",
   },
   ja: {
+    setup: "必要な版を次のコマンドで導入してください。",
+    diagnostics: {
+      "lean-missing": "Lean が見つかりません。Elan の既定の保存先（~/.elan）を確認してください。",
+      "lean-version": "インストール済みの Lean の版が必要な版と一致しません。",
+      "lean-timeout": "Lean の検証が時間内に完了しませんでした。",
+      "lean-cancelled": "Lean の検証がキャンセルされました。",
+      "lean-temp": "Lean は一時ディレクトリを使用できませんでした。",
+      "lean-output-limit": "Lean の出力が上限を超えました。",
+      "lean-runtime": "Lean が起動できなかったか、異常終了しました。",
+      "lean-invalid-output": "Lean が無効な結果を返しました。",
+      "lean-proof-error": "Lean は証明を完了できませんでした。",
+    },
     title: "検証結果", baseline: "比較元", candidate: "候補",
     all: "すべて", mismatch: "不一致", changed: "変更あり", counterexamples: "反例",
     case: "ケース", expected: "期待値", status: "状態", partial: "一部のみ比較",
-    related: "反例", noRows: "条件に一致するケースがありません。", details: "ケースの詳細",
+    related: "反例", noRows: "条件に一致するケースがありません。", details: "ケースの詳細", back: "ケースに戻る",
     sources: "生成された Lean", evaluation: "評価", yes: "真", no: "偽", unknown: "—",
     match: "✓ 一致", overallow: "✕ 過剰許可", overdeny: "✕ 過剰拒否", failure: "! 評価不可",
     undetermined: "? 未指定", proved: "✓ 証明済み", counterexample: "✕ 反例あり",
@@ -56,20 +80,24 @@ export default function RuleResults({ report, sources, locale }: {
   if (!("candidate" in report)) return <p role="alert">{t.invalid} · {localizeRuleError(report.reason, locale)}</p>;
 
   const { candidate, baseline, inputs, changed } = report;
+  const diagnosticCodes = [...new Set((report.diagnostics ?? []).map(({ code }) => code))];
+  const needsInstall = diagnosticCodes.includes("lean-missing") || diagnosticCodes.includes("lean-version");
   const variants = baseline ? [{ variant: "baseline" as const, data: baseline }, { variant: "candidate" as const, data: candidate }]
     : [{ variant: "candidate" as const, data: candidate }];
   const counterexamples = new Set(variants.flatMap(({ data }) => data.theorems.flatMap(proof => proof.counterexamples)));
   const cases = candidate.rows.map((row, index) => ({ row, previous: baseline?.rows[index] }));
-  const visible = cases.filter(({ row, previous }) => {
-    if (filter === "mismatch") return row.status === "mismatch" || previous?.status === "mismatch";
-    if (filter === "changed") return changed.includes(row.id);
-    if (filter === "counterexamples") return counterexamples.has(row.id);
+  function matches({ row, previous }: (typeof cases)[number], option: Filter) {
+    if (option === "mismatch") return row.status === "mismatch" || previous?.status === "mismatch";
+    if (option === "changed") return changed.includes(row.id);
+    if (option === "counterexamples") return counterexamples.has(row.id);
     return true;
-  });
-  const detail = cases.find(({ row }) => row.id === selected);
+  }
+  const visible = cases.filter(item => matches(item, filter));
+  const detail = visible.find(({ row }) => row.id === selected);
   const bool = (value: boolean | null) => value === null ? t.unknown : value ? t.yes : t.no;
 
   function showCase(id: string) {
+    if (!visible.some(({ row }) => row.id === id)) setFilter("counterexamples");
     setSelected(id);
     document.getElementById("rule-case-detail")?.focus();
   }
@@ -77,7 +105,11 @@ export default function RuleResults({ report, sources, locale }: {
   return (
     <section className="results rule-results" aria-labelledby="rule-results-heading">
       <h2 id="rule-results-heading">{t.title}</h2>
-      {report.error && <p role="alert">{report.error === "inconsistent" ? t.inconsistency : t.leanError}</p>}
+      {report.error && <div role="alert">
+        <p>{report.error === "inconsistent" ? t.inconsistency : t.leanError}</p>
+        {diagnosticCodes.length > 0 && <ul>{diagnosticCodes.map(code => <li key={code}>{t.diagnostics[code]}</li>)}</ul>}
+        {needsInstall && <p>{t.setup} <code>elan toolchain install leanprover/lean4:v{report.leanVersion}</code></p>}
+      </div>}
       <div className="rule-summaries">
         {variants.map(({ variant, data }) => <section key={variant} className="panel rule-result-card">
           <h3>{t[variant]}</h3>
@@ -98,7 +130,10 @@ export default function RuleResults({ report, sources, locale }: {
         <div className="rule-results-filters" role="group" aria-label={t.filters}>
           {filters.map(option => <button key={option} type="button" aria-pressed={filter === option}
             className={`button ${filter === option ? "primary" : "outline"}`}
-            onClick={() => setFilter(option)}>{t[option]}</button>)}
+            onClick={() => {
+              if (detail && !matches(detail, option)) setSelected(undefined);
+              setFilter(option);
+            }}>{t[option]}</button>)}
           <span role="status">{visible.length}/{cases.length}</span>
         </div>
         <div className="rule-result-scroll" tabIndex={0} role="region" aria-label={t.title}>
@@ -108,7 +143,7 @@ export default function RuleResults({ report, sources, locale }: {
               <th scope="col">{t.status}</th>
             </tr></thead>
             <tbody>{visible.map(({ row, previous }) => <tr key={row.id}>
-              <th scope="row"><button type="button" className="button text-button" onClick={() => showCase(row.id)}>{row.id}</button></th>
+              <th scope="row"><button type="button" className="button text-button" id={`rule-case-${row.id}`} onClick={() => showCase(row.id)}>{row.id}</button></th>
               {row.values.map((value, i) => <td key={inputs[i]}>{bool(value)}</td>)}
               <td>{bool(row.expected)}</td>{previous && <td>{bool(previous.value)} · {rowStatus(previous, t)}</td>}
               <td>{bool(row.value)} · {rowStatus(row, t)}</td>
@@ -120,6 +155,8 @@ export default function RuleResults({ report, sources, locale }: {
         <div id="rule-case-detail" tabIndex={-1} aria-live="polite">
           {detail && <section className="rule-case-detail">
             <h3>{t.details} · {detail.row.id}</h3>
+            <button type="button" className="button outline"
+              onClick={() => document.getElementById(`rule-case-${detail.row.id}`)?.focus()}>{t.back}</button>
             <p>{inputs.map((name, i) => `${name} = ${bool(detail.row.values[i])}`).join(", ")}</p>
             <p>{t.expected} · {bool(detail.row.expected)}</p>
             {variants.map(({ variant, data }) => {

@@ -4,11 +4,24 @@ The [Trusted ProofLens rules workflow](../.github/workflows/trusted-rules.yml) c
 `examples/deploy.json` and `examples/feature.json` from each pull request to `main`
 using the CLI from the pull request's exact base commit. The workflow takes
 effect once it and the CLI are on `main`. GitHub skips the job until it reports
-branch protection or rulesets for `main`. Configure the repository's required
-checks separately if you want to gate merges. Review changes to the workflow,
-extractor, CLI, and tool installation as changes to the verifier. The
-repository's Actions event policy must allow `pull_request_target`.
-[GitHub event policy documentation](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+branch protection or rulesets for `main`. Review changes to the workflow,
+extractor, CLI, and tool installation as changes to the verifier.
+
+## Repository settings
+
+ProofLens protects `main` and requires **Typecheck, coverage, build and E2E**
+before merging. That job includes the offline verifier. The separate **Trusted
+ProofLens rules** workflow runs against the protected base. Check its result
+alongside the required check before merging rules changes.
+
+The repository Actions policy permits `pull_request_target` for
+`.github/workflows/trusted-rules.yml`. If you adapt the workflow, scope the
+event policy to that file. Confirm both a passing rule and a mismatched rule
+from pull request events after changing the settings. The job log records the
+verifier and rule commit IDs along with each rule's exit code.
+[GitHub Actions event policy documentation](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+
+## Verification process
 
 For this public repository, the workflow fetches the PR's Git objects
 anonymously into a separate bare repository and verifies the commit against the
