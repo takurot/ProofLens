@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProofLens rule v1",
+  "$comment": "The shared validator additionally enforces 64 KiB UTF-8, unique decoded keys, UTF-16 requirement length, expression byte limits and unique invariant IDs. Expression grammar is checked by the expression parser.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "requirement", "inputs", "candidate", "expected", "invariants"],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "not": { "enum": ["true", "false", "result"] }
+    },
+    "expression": { "type": "string", "pattern": "\\S", "maxLength": 1024 }
+  },
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "requirement": { "type": "string", "pattern": "\\S", "maxLength": 8000 },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/identifier" }
+    },
+    "baseline": { "$ref": "#/$defs/expression" },
+    "candidate": { "$ref": "#/$defs/expression" },
+    "expected": {
+      "type": "object",
+      "propertyNames": { "pattern": "^s_[01]{1,8}$" },
+      "additionalProperties": { "type": ["boolean", "null"] }
+    },
+    "invariants": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "assert"],
+        "properties": {
+          "id": { "$ref": "#/$defs/identifier" },
+          "assert": { "$ref": "#/$defs/expression" }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "inputs": { "minItems": 1, "maxItems": 1 } } },
+      "then": { "properties": { "expected": { "propertyNames": { "minLength": 3, "maxLength": 3 } } } }
+    },
+    {
+      "if": { "properties": { "inputs": { "minItems": 2, "maxItems": 2 } } },
+      "then": { "properties": { "expected": { "propertyNames": { "minLength": 4, "maxLength": 4 } } } }
+    },
+    {
+      "if": { "properties": { "inputs": { "minItems": 3, "maxItems": 3 } } },
+      "then": { "properties": { "expected": { "propertyNames": { "minLength": 5, "maxLength": 5 } } } }
+    },
+    {
+      "if": { "properties": { "inputs": { "minItems": 4, "maxItems": 4 } } },
+      "then": { "properties": { "expected": { "propertyNames": { "minLength": 6, "maxLength": 6 } } } }
+    },
+    {
+      "if": { "properties": { "inputs": { "minItems": 5, "maxItems": 5 } } },
+      "then": { "properties": { "expected": { "propertyNames": { "minLength": 7, "maxLength": 7 } } } }
+    },
+    {
+      "if": { "properties": { "inputs": { "minItems": 6, "maxItems": 6 } } },
+      "then": { "properties": { "expected": { "propertyNames": { "minLength": 8, "maxLength": 8 } } } }
+    },
+    {
+      "if": { "properties": { "inputs": { "minItems": 7, "maxItems": 7 } } },
+      "then": { "properties": { "expected": { "propertyNames": { "minLength": 9, "maxLength": 9 } } } }
+    },
+    {
+      "if": { "properties": { "inputs": { "minItems": 8, "maxItems": 8 } } },
+      "then": { "properties": { "expected": { "propertyNames": { "minLength": 10, "maxLength": 10 } } } }
+    }
+  ]
+}

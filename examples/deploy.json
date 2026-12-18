@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "requirement": "本番デプロイには、すべての場合で CI の成功が必要です。CI が成功した場合、通常リリースは管理者の承認があれば許可し、承認がなければ拒否します。緊急修正は管理者の承認の有無にかかわらず許可します。CI が失敗した場合は緊急修正も拒否します。",
+  "inputs": ["ci", "approved", "hotfix"],
+  "baseline": "(ci && approved) || hotfix",
+  "candidate": "ci && (approved || hotfix)",
+  "expected": {
+    "s_000": false,
+    "s_001": false,
+    "s_010": false,
+    "s_011": false,
+    "s_100": false,
+    "s_101": true,
+    "s_110": true,
+    "s_111": true
+  },
+  "invariants": [
+    { "id": "ci_required", "assert": "!result || ci" }
+  ]
+}
