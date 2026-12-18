@@ -11,9 +11,12 @@ import { parseEvaluation, verifyVariant } from '../lib/server/lean';
 const ids = SCENARIOS.map(({ id }) => id);
 const before = '[false, true, false, true, false, true, true, true]';
 const after = '[false, false, false, false, false, true, true, true]';
+const token = 'a'.repeat(64);
+const localHeaders = { host: 'localhost', origin: 'http://localhost', cookie: 'prooflens-token=' + token,
+  'x-prooflens-token': token };
 const request = (body: unknown) => new Request('http://localhost/api', {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
+  headers: { ...localHeaders, 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
 });
 
@@ -97,15 +100,32 @@ describe('Decisions API', () => {
 
   it('only accepts JSON media type and rejects oversized bodies without relying on Content-Length', async () => {
     const textRequest = new Request('http://localhost/api', {
-      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"requirement":"policy"}',
+      method: 'POST', headers: { ...localHeaders, 'Content-Type': 'text/plain' }, body: '{"requirement":"policy"}',
     });
     expect((await interpret(textRequest)).status).toBe(415);
     expect((await interpret(request({ requirement: 'policy', padding: 'x'.repeat(65536) }))).status).toBe(413);
     const invalidJson = new Request('http://localhost/api', {
-      method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: '{',
+      method: 'POST', headers: { ...localHeaders, 'Content-Type': 'application/json; charset=utf-8' }, body: '{',
     });
     expect((await interpret(invalidJson)).status).toBe(400);
   });
+});
+
+it('rejects cross-origin demo mutations before calling Lean or the provider', async () => {
+  const send = vi.fn();
+  vi.stubGlobal('fetch', send);
+  for (const [handler, payload] of [
+    [interpret, { requirement: 'A rule' }],
+    [verify, { variant: 'after' }],
+  ] as const) {
+    const input = new Request('http://localhost/api', {
+      method: 'POST', headers: { ...localHeaders, origin: 'http://localhost:8080', 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    expect((await handler(input)).status).toBe(403);
+  }
+  expect(mockExecFile).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });
 
 describe('Lean verification', () => {
@@ -165,7 +185,7 @@ describe('Lean verification', () => {
   });
 
   it('rejects non-JSON verification requests without running a command', async () => {
-    const textRequest = new Request('http://localhost/api', { method: 'POST', body: '{"variant":"before"}' });
+    const textRequest = new Request('http://localhost/api', { method: 'POST', headers: localHeaders, body: '{"variant":"before"}' });
     expect((await verify(textRequest)).status).toBe(415);
     expect(mockExecFile).not.toHaveBeenCalled();
   });

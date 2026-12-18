@@ -1,3 +1,4 @@
+import { localJson, rejectLocalMutation } from '../../../lib/server/local-request';
 import { MAX_REQUIREMENT_LENGTH } from '../../../lib/prooflens';
 import { interpretRequirement } from '../../../lib/server/decisions';
 import { readJsonRequest } from '../../../lib/server/json-request';
@@ -5,6 +6,8 @@ import { readJsonRequest } from '../../../lib/server/json-request';
 export const runtime = 'nodejs';
 
 export async function POST(request: Request): Promise<Response> {
+  const forbidden = rejectLocalMutation(request);
+  if (forbidden) return forbidden;
   const input = await readJsonRequest(request);
   if ('response' in input) return input.response;
   const body = input.value;
@@ -13,5 +16,5 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: `要件を ${MAX_REQUIREMENT_LENGTH} 文字以内で入力してください。` }, { status: 400 });
   }
 
-  return Response.json(await interpretRequirement(requirement));
+  return localJson(await interpretRequirement(requirement));
 }

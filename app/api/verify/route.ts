@@ -1,9 +1,12 @@
+import { localJson, rejectLocalMutation } from '../../../lib/server/local-request';
 import { verifyVariant } from '../../../lib/server/lean';
 import { readJsonRequest } from '../../../lib/server/json-request';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request): Promise<Response> {
+  const forbidden = rejectLocalMutation(request);
+  if (forbidden) return forbidden;
   const input = await readJsonRequest(request);
   if ('response' in input) return input.response;
   const body = input.value;
@@ -12,5 +15,5 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: '修正前または修正後を選択してください。' }, { status: 400 });
   }
 
-  return Response.json(await verifyVariant(variant));
+  return localJson(await verifyVariant(variant));
 }

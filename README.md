@@ -24,6 +24,23 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Live decisions require the `OPENAI_API_KEY` environment variable on the server. Set it in your shell or in `.env.local` (see [.env.example](.env.example)).
 
+## Verify your own rule
+
+The [rule workspace](http://127.0.0.1:3000/rules) runs Lean locally. Open the deployment or feature flag example, edit the rule, and compare the cases and proofs. Upload and download use the [rule file schema](schema/rule.schema.json).
+
+Use the CLI with Node.js 24+ and the pinned Lean toolchain in the default Elan home, `~/.elan`. Verification runs offline after setup.
+
+```sh
+elan toolchain install leanprover/lean4:v4.37.0
+./bin/prooflens init feature.json
+./bin/prooflens check feature.json
+./bin/prooflens check feature.json --json
+```
+
+The exit code is `0` when the candidate passes, `1` when there are unresolved cases or properties, and `2` when input or execution fails.
+
+See the [trusted pull request workflow](docs/trusted-pr-ci.md) to verify rule files in CI.
+
 ## Demo
 
 1. Select **Verify** with the default requirement.

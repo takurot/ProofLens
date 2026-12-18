@@ -15,10 +15,17 @@ import type { Locale } from "./demo-copy";
 
 type ActiveRequest = { id: number; controller: AbortController };
 
-async function request<T>(route: string, body: object, signal: AbortSignal): Promise<T> {
+async function localToken(signal: AbortSignal): Promise<string> {
+  const response = await fetch("/api/check", { signal });
+  if (!response.ok) throw new Error("Local token request failed");
+  const { token } = await response.json();
+  return token;
+}
+
+async function request<T>(route: string, body: object, signal: AbortSignal, token: Promise<string>): Promise<T> {
   const response = await fetch(route, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-ProofLens-Token": await token },
     body: JSON.stringify(body),
     signal,
   });
@@ -89,12 +96,13 @@ export function useVerification() {
     const controller = new AbortController();
     active.current = { id, controller };
     const jobs: Promise<void>[] = [];
+    const token = localToken(controller.signal);
 
     if (runAI) {
       if (!keepAnswers) setInterpret(undefined);
       setNeedsReview(false);
       setWorkingAI(true);
-      jobs.push(request<InterpretResult>("/api/interpret", { requirement }, controller.signal)
+      jobs.push(request<InterpretResult>("/api/interpret", { requirement }, controller.signal, token)
         .catch(failedInterpretation)
         .then((result) => {
           if (sequence.current !== id) return;
@@ -105,7 +113,7 @@ export function useVerification() {
     if (runLean) {
       setWorkingLean(true);
       setVerify(undefined);
-      jobs.push(request<VerifyResult>("/api/verify", { variant: target }, controller.signal)
+      jobs.push(request<VerifyResult>("/api/verify", { variant: target }, controller.signal, token)
         .then((result) => result.variant === target ? result : failedVerification(target))
         .catch(() => failedVerification(target))
         .then((result) => {

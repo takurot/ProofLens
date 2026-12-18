@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   CODE, MAX_REQUIREMENT_LENGTH, PROOF_STATEMENT, SCENARIOS,
@@ -123,6 +124,7 @@ export default function Page() {
         <div className="header-inner">
           <a href="/" className="brand" aria-label={t.home}><span className="brand-icon">⌗</span>Proof<span>Lens</span></a>
           <div className="header-controls">
+            <Link href="/rules" className="button outline">{v.locale === "en" ? "Rule workspace" : "ルール検証"}</Link>
             <span className={`mode ${v.sample ? "sample" : ""}`}><i />{v.sample ? t.sampleMode : t.local}</span>
             {v.locale === "en"
               ? <button type="button" className="button text-button" lang="ja" onClick={() => v.changeLocale("ja")}>日本語</button>
