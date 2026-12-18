@@ -1,16 +1,22 @@
 {
   "schemaVersion": 1,
   "requirement": "有効なアカウントで招待済みの場合に限り、機能を有効にする。",
-  "inputs": ["active", "invited"],
+  "inputs": [
+    "active",
+    "invited"
+  ],
   "baseline": "invited",
   "candidate": "active && invited",
   "expected": {
-    "s_00": false,
+    "s_00": true,
     "s_01": false,
     "s_10": false,
     "s_11": true
   },
   "invariants": [
-    { "id": "active_required", "assert": "!result || active" }
+    {
+      "id": "active_required",
+      "assert": "!result || active"
+    }
   ]
 }
