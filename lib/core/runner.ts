@@ -4,12 +4,22 @@ import { tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
 export const LEAN_VERSION = '4.37.0';
+export type LeanFailureCode = 'lean-missing' | 'lean-version' | 'lean-timeout' | 'lean-cancelled' |
+  'lean-temp' | 'lean-output-limit' | 'lean-runtime';
+
 export type Run =
   | { kind: 'success' | 'failed'; stdout: string; stderr: string }
-  | { kind: 'error'; error: string };
+  | { kind: 'error'; error: string; code?: LeanFailureCode };
 
 const install = `Lean ${LEAN_VERSION} required in ~/.elan. With the default Elan home, run: elan toolchain install leanprover/lean4:v${LEAN_VERSION}`;
-const failure = (error: string): Run => ({ kind: 'error', error });
+const failure = (code: LeanFailureCode, error: string): Extract<Run, { kind: 'error' }> =>
+  ({ kind: 'error', code, error });
+
+function abortFailure(signal: AbortSignal) {
+  return signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError'
+    ? failure('lean-timeout', 'Lean verification exceeded 120 seconds.')
+    : failure('lean-cancelled', 'Lean verification was cancelled.');
+}
 const maxProcesses = 2;
 const waiting = new Set<() => void>();
 let active = 0;
@@ -40,31 +50,31 @@ function invoke(binary: string, cwd: string, arg: string, signal: AbortSignal): 
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     let bytes = 0;
-    let problem: string | undefined;
-    function stop(reason: string) {
+    let problem: Extract<Run, { kind: 'error' }> | undefined;
+    function stop(reason: Extract<Run, { kind: 'error' }>) {
       if (problem) return;
       problem = reason;
       child.kill('SIGKILL');
     }
     const collect = (target: Buffer[]) => (chunk: Buffer) => {
       bytes += chunk.length;
-      if (bytes > 64 * 1024) stop('Lean output exceeded 64 KiB.');
+      if (bytes > 64 * 1024) stop(failure('lean-output-limit', 'Lean output exceeded 64 KiB.'));
       else target.push(chunk);
     };
-    const abort = () => stop('Lean verification cancelled or timed out.');
-    const timer = setTimeout(() => stop('Lean exceeded 15 seconds.'), 15_000);
+    const abort = () => stop(abortFailure(signal));
+    const timer = setTimeout(() => stop(failure('lean-timeout', 'Lean exceeded 15 seconds.')), 15_000);
     signal.addEventListener('abort', abort, { once: true });
     child.stdout.on('data', collect(stdout));
     child.stderr.on('data', collect(stderr));
-    child.stdout.on('error', () => stop('Cannot read Lean output.'));
-    child.stderr.on('error', () => stop('Cannot read Lean diagnostics.'));
-    child.on('error', () => stop(install));
+    child.stdout.on('error', () => stop(failure('lean-runtime', 'Cannot read Lean output.')));
+    child.stderr.on('error', () => stop(failure('lean-runtime', 'Cannot read Lean diagnostics.')));
+    child.on('error', () => stop(failure('lean-runtime', 'Could not start Lean. ' + install)));
     // Wait for close even after kill so output drains and cleanup never races Lean.
     child.once('close', code => {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
-      if (problem) return resolve(failure(problem));
-      if (code !== 0 && code !== 1) return resolve(failure('Lean terminated unexpectedly.'));
+      if (problem) return resolve(problem);
+      if (code !== 0 && code !== 1) return resolve(failure('lean-runtime', 'Lean terminated unexpectedly.'));
       resolve({
         kind: code === 0 ? 'success' : 'failed',
         stdout: Buffer.concat(stdout).toString(),
@@ -75,19 +85,18 @@ function invoke(binary: string, cwd: string, arg: string, signal: AbortSignal): 
 }
 
 async function execute(binary: string, signal: AbortSignal, source?: string): Promise<Run> {
-  const cancelled = failure('Lean verification cancelled or timed out.');
-  if (!await acquire(signal)) return cancelled;
+  if (!await acquire(signal)) return abortFailure(signal);
   try {
     const directory = await mkdtemp(join(tmpdir(), 'prooflens-'));
     try {
       if (source !== undefined) await writeFile(join(directory, 'Proof.lean'), source);
-      if (signal.aborted) return cancelled;
+      if (signal.aborted) return abortFailure(signal);
       return await invoke(binary, directory, source === undefined ? '--version' : 'Proof.lean', signal);
     } finally {
       await rm(directory, { recursive: true, force: true, maxRetries: 3 });
     }
   } catch {
-    return failure('Could not process temporary Lean files.');
+    return failure('lean-temp', 'Could not process temporary Lean files.');
   } finally {
     active--;
     waiting.values().next().value?.();
@@ -110,15 +119,15 @@ async function defaultElanBinary(): Promise<string | undefined> {
 export async function runLean(sources: readonly string[], signal?: AbortSignal): Promise<Run[]> {
   if (!sources.length) return [];
   const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(), 120_000);
+  const timer = setTimeout(() => deadline.abort(new DOMException("Lean verification timed out", "TimeoutError")), 120_000);
   const combined = signal ? AbortSignal.any([deadline.signal, signal]) : deadline.signal;
   try {
     const binary = await defaultElanBinary();
-    if (!binary) return sources.map(() => failure(install));
+    if (!binary) return sources.map(() => failure('lean-missing', install));
     const version = await execute(binary, combined);
     if (version.kind === 'error') return sources.map(() => version);
     if (version.kind !== 'success' || !version.stdout.startsWith(`Lean (version ${LEAN_VERSION},`)) {
-      return sources.map(() => failure(install));
+      return sources.map(() => failure('lean-version', install));
     }
     const pending = sources.entries();
     const results: Run[] = [];

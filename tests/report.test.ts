@@ -12,7 +12,7 @@ const rule = {
 const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 const success = (stdout = ''): Run => ({ kind: 'success', stdout, stderr: '' });
 const values = success('[false, true]');
-const error: Run = { kind: 'error', error: '/private/path API_KEY' };
+const error = { kind: 'error', error: '/private/path API_KEY' } as const;
 const simulate = (...runs: Run[]) => async () => runs;
 
 it.each(regressions)('checks both variants with real Lean for $name', async ({ name, rows, changed }) => {
@@ -112,4 +112,36 @@ it('separates a proof left open from a contradiction about the same evaluated ru
   const contradiction = await check(bytes(rule), simulate(values,
     failed('Proof.lean:2:1: error: Tactic `decide` proved that the proposition\n  ∀ x, x\nis false\n')));
   expect(contradiction).toMatchObject({ exitCode: 2, error: 'inconsistent' });
+});
+
+it.each([
+  ['baseline', { baseline: '(' }, 'Expected a declared input or boolean'],
+  ['candidate', { candidate: 'unknown' }, 'Expected a declared input or boolean'],
+  ['candidate', { candidate: '!'.repeat(17) + 'true' }, 'Expression exceeds 16 nesting levels'],
+  ['invariants[0].assert', { invariants: [{ id: 'bad', assert: '(result' }] }, 'Expected closing parenthesis'],
+])('reports the syntax error in %s before starting Lean', async (field, patch, reason) => {
+  const run = vi.fn();
+  expect(await check(bytes({ ...rule, ...patch }), run)).toMatchObject({
+    exitCode: 2, error: 'invalid-input', reason: field + ': ' + reason,
+  });
+  expect(run).not.toHaveBeenCalled();
+});
+
+it('scopes safe diagnostics to the failed variant and proof', async () => {
+  const result = await check(bytes({ ...rule, baseline: 'active' }),
+    simulate({ ...error, code: 'lean-temp' }, success(), values, { ...error, code: 'lean-timeout' }));
+  expect(result).toMatchObject({
+    exitCode: 2, changed: [], changedCompared: 0,
+    diagnostics: [
+      { variant: 'baseline', code: 'lean-temp' },
+      { variant: 'candidate', theoremId: 'required', code: 'lean-timeout' },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toMatch(/private|API_KEY/);
+});
+
+it('counts change comparisons even when expectations are unavailable', async () => {
+  const result = await check(bytes({ ...rule, baseline: 'active', expected: {} }),
+    simulate(values, success(), values, success()));
+  expect(result).toMatchObject({ exitCode: 1, changed: [], changedCompared: 2, diagnostics: [] });
 });

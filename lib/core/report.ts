@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import packageInfo from '../../package.json' with { type: 'json' };
-import { evaluate, parseExpression, scenarios, unconstrained, type Expr } from './expression.ts';
+import { evaluate, prepareRuleExpressions, scenarios, unconstrained, type Expr } from './expression.ts';
 import { generate } from './generate.ts';
 import { parseRule, type Rule } from './input.ts';
-import { LEAN_VERSION, runLean, type Run } from './runner.ts';
+import { LEAN_VERSION, runLean, type LeanFailureCode, type Run } from './runner.ts';
 
 const { version } = packageInfo;
 
@@ -13,26 +13,11 @@ type RowStatus = 'failure' | 'undetermined' | 'match' | 'mismatch';
 type Case = ReturnType<typeof scenarios>[number];
 type Assertion = { id: string; expr: Expr };
 export type LeanSource = { variant: 'baseline' | 'candidate'; theoremId?: string; code: string };
+export type LeanDiagnosticCode = LeanFailureCode | 'lean-invalid-output' | 'lean-proof-error';
+export type LeanDiagnostic = Omit<LeanSource, 'code'> & { code: LeanDiagnosticCode };
 
 function hash(input: Uint8Array | string) {
   return createHash('sha256').update(input).digest('hex');
-}
-
-function prepare(rule: Rule) {
-  const parse = (source: string, field: string, assertion = false) => {
-    try {
-      return parseExpression(source, rule.inputs, assertion);
-    } catch {
-      throw new Error(field + ': invalid boolean expression');
-    }
-  };
-  return {
-    baseline: rule.baseline === undefined ? undefined : parse(rule.baseline, 'baseline'),
-    candidate: parse(rule.candidate, 'candidate'),
-    assertions: rule.invariants.map(({ id, assert }, i) => ({
-      id, expr: parse(assert, 'invariants[' + i + '].assert', true),
-    })),
-  };
 }
 
 function readValues(run: Run | undefined, count: number) {
@@ -110,11 +95,11 @@ function analyze(rule: Rule, cases: readonly Case[], expr: Expr, assertions: rea
 
 export async function verify(input: Uint8Array, run = runLean, signal?: AbortSignal) {
   const header = { reportVersion: 1 as const, toolVersion: version, leanVersion: LEAN_VERSION, inputHash: hash(input) };
-  let prepared: ReturnType<typeof prepare>;
+  let prepared: ReturnType<typeof prepareRuleExpressions>;
   let rule: Rule;
   try {
     rule = parseRule(input);
-    prepared = prepare(rule);
+    prepared = prepareRuleExpressions(rule);
   } catch (error) {
     return { report: { ...header, exitCode: 2 as const, error: 'invalid-input' as const,
       reason: error instanceof Error ? error.message : 'Invalid rule' }, sources: [] };
@@ -135,15 +120,29 @@ export async function verify(input: Uint8Array, run = runLean, signal?: AbortSig
   const baseline = before === undefined ? null
     : analyze(rule, cases, before, assertions, runs.slice(0, baselineSources.length));
   const candidate = analyze(rule, cases, after, assertions, runs.slice(baselineSources.length));
-  const changed = baseline ? candidate.rows.filter(({ value }, i) => {
+  const comparisons = baseline ? candidate.rows.flatMap(({ id, value }, i) => {
     const previous = baseline.rows[i].value;
-    return value !== null && previous !== null && value !== previous;
-  }).map(({ id }) => id) : [];
+    return value !== null && previous !== null ? [{ id, changed: value !== previous }] : [];
+  }) : [];
+  const changed = comparisons.filter(row => row.changed).map(row => row.id);
+  const diagnostics = sources.flatMap(({ variant, theoremId }, i): LeanDiagnostic[] => {
+    const result = variant === 'baseline' ? baseline : candidate;
+    const run = runs[i];
+    const scope = theoremId === undefined ? { variant } : { variant, theoremId };
+    if (!run || run.kind === 'error') return [{ ...scope, code: run?.code ?? 'lean-runtime' }];
+    if (theoremId === undefined && result?.summary.failed && result.executionError !== 'inconsistent') {
+      return [{ ...scope, code: 'lean-invalid-output' }];
+    }
+    if (result?.theorems.some(theorem => theorem.id === theoremId && theorem.status === 'error')) {
+      return [{ ...scope, code: 'lean-proof-error' }];
+    }
+    return [];
+  });
   const errors = [baseline?.executionError, candidate.executionError];
   const error = errors.includes('inconsistent') ? 'inconsistent' : errors.includes('lean-execution') ? 'lean-execution' : null;
   const exitCode: ExitCode = error ? 2 : candidate.passed ? 0 : 1;
   return { report: { ...header, exitCode, error, generatedHash: hash(JSON.stringify(generated)),
-    inputs: rule.inputs, baseline, candidate, changed }, sources };
+    inputs: rule.inputs, baseline, candidate, changed, changedCompared: comparisons.length, diagnostics }, sources };
 }
 
 export type VerificationReport = Awaited<ReturnType<typeof verify>>['report'];
