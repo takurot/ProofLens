@@ -13,9 +13,7 @@ import {
 } from "../../lib/prooflens";
 import type { Locale } from "./demo-copy";
 
-type ActiveRequest = { id: number; controller: AbortController };
-
-async function localToken(signal: AbortSignal): Promise<string> {
+async function localToken(signal?: AbortSignal): Promise<string> {
   const response = await fetch("/api/check", { signal });
   if (!response.ok) throw new Error("Local token request failed");
   const { token } = await response.json();
@@ -23,9 +21,11 @@ async function localToken(signal: AbortSignal): Promise<string> {
 }
 
 async function request<T>(route: string, body: object, signal: AbortSignal, token: Promise<string>): Promise<T> {
+  const local = await token;
+  signal.throwIfAborted();
   const response = await fetch(route, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-ProofLens-Token": await token },
+    headers: { "Content-Type": "application/json", "X-ProofLens-Token": local },
     body: JSON.stringify(body),
     signal,
   });
@@ -77,53 +77,64 @@ export function useVerification() {
   const [needsReview, setNeedsReview] = useState(false);
   const [sample, setSample] = useState(false);
   const [previousOutput, setPreviousOutput] = useState<VerifyResult>();
-  const sequence = useRef(0);
-  const active = useRef<ActiveRequest | undefined>(undefined);
+  const activeAI = useRef<AbortController | undefined>(undefined);
+  const activeLean = useRef<AbortController | undefined>(undefined);
 
-  useEffect(() => () => active.current?.controller.abort(), []);
+  useEffect(() => () => {
+    activeAI.current?.abort();
+    activeLean.current?.abort();
+    activeAI.current = undefined;
+    activeLean.current = undefined;
+  }, []);
+
+  function cancelAI() {
+    activeAI.current?.abort();
+    activeAI.current = undefined;
+    setWorkingAI(false);
+  }
 
   function cancel() {
-    sequence.current += 1;
-    active.current?.controller.abort();
-    active.current = undefined;
-    setWorkingAI(false);
+    cancelAI();
+    activeLean.current?.abort();
+    activeLean.current = undefined;
     setWorkingLean(false);
   }
 
-  async function run(runAI: boolean, runLean: boolean, target: Variant, keepAnswers = false) {
-    if (active.current || (runAI && requirement.trim() === "")) return;
-    const id = ++sequence.current;
-    const controller = new AbortController();
-    active.current = { id, controller };
-    const jobs: Promise<void>[] = [];
-    const token = localToken(controller.signal);
+  function run(runAI: boolean, runLean: boolean, target: Variant, keepAnswers = false) {
+    if (activeAI.current || activeLean.current || (runAI && requirement.trim() === "")) return;
+    const ai = runAI ? new AbortController() : undefined;
+    const lean = runLean ? new AbortController() : undefined;
+    activeAI.current = ai;
+    activeLean.current = lean;
+    // Both requests use the same token cookie. Aborting one must leave the other able to start.
+    const token = localToken(ai && lean ? undefined : (ai ?? lean)?.signal);
 
-    if (runAI) {
+    if (ai) {
       if (!keepAnswers) setInterpret(undefined);
       setNeedsReview(false);
       setWorkingAI(true);
-      jobs.push(request<InterpretResult>("/api/interpret", { requirement }, controller.signal, token)
+      void request<InterpretResult>("/api/interpret", { requirement }, ai.signal, token)
         .catch(failedInterpretation)
         .then((result) => {
-          if (sequence.current !== id) return;
+          if (activeAI.current !== ai) return;
+          activeAI.current = undefined;
           setInterpret((previous) => keepAnswers ? mergeInterpretation(previous, result) : result);
           setWorkingAI(false);
-        }));
+        });
     }
-    if (runLean) {
+    if (lean) {
       setWorkingLean(true);
       setVerify(undefined);
-      jobs.push(request<VerifyResult>("/api/verify", { variant: target }, controller.signal, token)
+      void request<VerifyResult>("/api/verify", { variant: target }, lean.signal, token)
         .then((result) => result.variant === target ? result : failedVerification(target))
         .catch(() => failedVerification(target))
         .then((result) => {
-          if (sequence.current !== id) return;
+          if (activeLean.current !== lean) return;
+          activeLean.current = undefined;
           setVerify(result);
           setWorkingLean(false);
-        }));
+        });
     }
-    await Promise.all(jobs);
-    if (active.current?.id === id) active.current = undefined;
   }
 
   function edit(value: string) {
@@ -148,7 +159,7 @@ export function useVerification() {
   function changeLocale(target: Locale) {
     if (locale === target) return;
     if (editedRequirement === undefined && !sample && (interpret || workingAI)) {
-      if (workingAI) cancel();
+      if (activeAI.current) cancelAI();
       setInterpret(undefined);
       setNeedsReview(true);
     }
@@ -163,7 +174,7 @@ export function useVerification() {
   }
 
   function switchVariant(target: Variant) {
-    if (active.current || variant === target) return;
+    if (activeAI.current || activeLean.current || variant === target) return;
     if (verify) setPreviousOutput(verify);
     setVariant(target);
     if (sample) {

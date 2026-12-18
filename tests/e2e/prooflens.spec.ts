@@ -268,3 +268,39 @@ test("switching the default policy language keeps an in-flight Lean proof", asyn
   await expect(page.getByText("要再検証", { exact: true })).toBeVisible();
   await expect(page.locator(".rate")).toHaveText("—");
 });
+
+test("switching languages during the initial check keeps Lean and discards the old AI answers", async ({ page }) => {
+  const releaseAI = Promise.withResolvers<void>();
+  const aiStarted = Promise.withResolvers<void>();
+  const releaseLean = Promise.withResolvers<void>();
+  const leanStarted = Promise.withResolvers<void>();
+  let leanRequests = 0;
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) => original(input, input === "/api/interpret" ? { ...init, signal: undefined } : init);
+  });
+  await page.route("**/api/interpret", async (route) => {
+    aiStarted.resolve();
+    await releaseAI.promise;
+    await route.fulfill({ json: { source: "OpenAI Decisions API", rows: fixedDecisions() } });
+  });
+  await page.route("**/api/verify", async (route) => {
+    leanRequests++;
+    leanStarted.resolve();
+    await releaseLean.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await Promise.all([aiStarted.promise, leanStarted.promise]);
+  await page.getByRole("button", { name: "日本語", exact: true }).click();
+  const stale = page.waitForResponse(res => res.url().endsWith("/api/interpret"));
+  releaseAI.resolve();
+  await (await stale).finished();
+  releaseLean.resolve();
+
+  await expect(page.getByText("反例あり", { exact: true })).toBeVisible();
+  await expect(page.getByText("要再検証", { exact: true })).toBeVisible();
+  await expect(page.locator(".rate")).toHaveText("—");
+  expect(leanRequests).toBe(1);
+});

@@ -149,7 +149,8 @@ tr.changed { background: #eef9f5; }
 .rule-result-card summary { cursor: pointer; }
 .rule-result-card pre { overflow: auto; max-height: 24rem; padding: 10px; background: #f2f6fa; }
 .rule-results-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
-.rule-result-scroll { overflow: auto; }
+.rule-result-scroll { max-height: min(55vh, 32rem); overflow: auto; }
+.rule-result-table thead th { position: sticky; top: 0; background: #f9fbfd; }
 .rule-result-table { min-width: 100%; border-collapse: collapse; text-align: start; }
 .rule-result-table th, .rule-result-table td { padding: 6px 9px; text-align: start; border-bottom: 1px solid var(--border); }
 .rule-result-table th { white-space: nowrap; }
