@@ -14,10 +14,10 @@ It enumerates all 8 combinations of three boolean inputs (CI passed, admin appro
 
 ## Run locally
 
-Requirements: Node.js 24+ and [Elan](https://github.com/leanprover/elan) (Lean 4 toolchain manager). The Lean version is pinned in [lean-toolchain](lean-toolchain).
+Requirements: Node.js 24+ and [Elan](https://github.com/leanprover/elan) (Lean 4 toolchain manager). The Web demo, rule workspace, and CLI use the version pinned in [lean-toolchain](lean-toolchain) from the default Elan home, `~/.elan`.
 
 ```sh
-lean --version
+elan toolchain install leanprover/lean4:v4.37.0
 npm ci
 npm run dev
 ```
@@ -28,10 +28,9 @@ Open [http://localhost:3000](http://localhost:3000). Live decisions require the 
 
 The [rule workspace](http://127.0.0.1:3000/rules) runs Lean locally. Open the deployment or feature flag example, edit the rule, and compare the cases and proofs. Upload and download use the [rule file schema](schema/rule.schema.json).
 
-Use the CLI with Node.js 24+ and the pinned Lean toolchain in the default Elan home, `~/.elan`. Verification runs offline after setup.
+The CLI runs offline after you install Node.js and the pinned Lean toolchain.
 
 ```sh
-elan toolchain install leanprover/lean4:v4.37.0
 ./bin/prooflens init feature.json
 ./bin/prooflens check feature.json
 ./bin/prooflens check feature.json --json
