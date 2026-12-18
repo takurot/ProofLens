@@ -1,0 +1,56 @@
+name: Trusted ProofLens rules
+
+on:
+  pull_request_target:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the protected base commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Test the trusted rule extractor
+        run: python3 -B .github/scripts/test_trusted_rules.py
+
+      - name: Fetch PR objects and stage only the allowed JSON blobs
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ && "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          git init --bare "$RUNNER_TEMP/pr-objects.git"
+          GIT_TERMINAL_PROMPT=0 git -C "$RUNNER_TEMP/pr-objects.git" \
+            -c credential.helper= -c fetch.fsckObjects=true \
+            fetch --no-tags --no-recurse-submodules --depth=1 \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/pull/$PR_NUMBER/head"
+          actual_head=$(git -C "$RUNNER_TEMP/pr-objects.git" rev-parse FETCH_HEAD)
+          if [[ "$actual_head" != "$PR_HEAD" ]]; then
+            echo 'PR head changed after the event'
+            exit 2
+          fi
+          python3 -B .github/scripts/trusted_rules.py \
+            "$RUNNER_TEMP/pr-objects.git" "$PR_HEAD" "$RUNNER_TEMP/pr-rules"
+
+      - name: Install pinned Lean
+        run: |
+          curl --fail --silent --show-error --location \
+            https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz \
+            --output "$RUNNER_TEMP/elan.tar.gz"
+          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  $RUNNER_TEMP/elan.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP"
+          ELAN_HOME="$RUNNER_TEMP/prooflens-elan" \
+            "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
+          ELAN_HOME="$RUNNER_TEMP/prooflens-elan" \
+            "$RUNNER_TEMP/prooflens-elan/bin/elan" toolchain install leanprover/lean4:v4.37.0
+      - name: Verify in an offline sandbox
+        run: bash .github/scripts/check_trusted_rules.sh "$RUNNER_TEMP/prooflens-elan"

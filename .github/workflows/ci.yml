@@ -33,6 +33,11 @@ jobs:
           "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
           "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.37.0
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Test trusted rule extraction and offline verification
+        run: |
+          python3 -B .github/scripts/test_trusted_rules.py
+          python3 -B .github/scripts/trusted_rules.py . "$(git rev-parse HEAD)" "$RUNNER_TEMP/pr-rules"
+          bash .github/scripts/check_trusted_rules.sh "$HOME/.elan"
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:coverage
