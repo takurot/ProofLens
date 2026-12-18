@@ -61,5 +61,6 @@ The browser acceptance tests stub Decisions API responses and check the Lean exe
 
 ## Docs
 
-- [Functional specification (Japanese)](docs/ProofLens-Functional-Spec-v1.0.md)
+- [Open-source tool specification proposal (Japanese)](docs/SPEC.md)
+- [Hackathon functional specification (Japanese)](docs/ProofLens-Functional-Spec-v1.0.md)
 - [Pitch deck](docs/ProofLens-Pitch-EN.html)
