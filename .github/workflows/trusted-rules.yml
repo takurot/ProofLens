@@ -38,6 +38,8 @@ jobs:
             echo 'PR head changed after the event'
             exit 2
           fi
+          base_head=$(git rev-parse HEAD)
+          printf 'Verifier commit: %s\nRule commit: %s\n' "$base_head" "$PR_HEAD"
           python3 -B .github/scripts/trusted_rules.py \
             "$RUNNER_TEMP/pr-objects.git" "$PR_HEAD" "$RUNNER_TEMP/pr-rules"
 
