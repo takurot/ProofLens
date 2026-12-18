@@ -95,6 +95,12 @@ function unique(ids: readonly string[], path: string) {
   if (index >= 0) throw new Error(path + "[" + index + "]: duplicate identifier");
 }
 
+export function parseInputNames(value: unknown): readonly string[] {
+  const inputs = list(value, "inputs").map((item, i) => identifier(item, "inputs[" + i + "]"));
+  unique(inputs, "inputs");
+  return inputs;
+}
+
 function expression(value: unknown, path: string): string {
   if (typeof value !== "string" || !value.trim() || new TextEncoder().encode(value).length > 1024) {
     throw new Error(path + ": expected a nonblank expression of at most 1024 UTF-8 bytes");
@@ -130,8 +136,7 @@ function parseText(text: string): Rule {
   if (typeof requirement !== "string" || !requirement.trim() || requirement.length > 8000) {
     throw new Error("requirement: expected nonblank text of at most 8000 UTF-16 code units");
   }
-  const inputs = list(rule.inputs, "inputs").map((item, i) => identifier(item, "inputs[" + i + "]"));
-  unique(inputs, "inputs");
+  const inputs = parseInputNames(rule.inputs);
   const invariants = list(rule.invariants, "invariants").map((item, i) => {
     const path = "invariants[" + i + "]";
     const entry = object(item, path, ["id", "assert"]);

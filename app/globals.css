@@ -140,3 +140,17 @@ tr.changed { background: #eef9f5; }
   .metrics > div { padding-inline: 6px; }
   .metrics strong { font-size: 20px; }
 }
+
+.rule-results { display: grid; gap: 12px; }
+.rule-summaries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.rule-result-card { padding: 14px 16px; }
+.rule-result-card h3 { margin-bottom: 5px; }
+.rule-result-card details { margin-top: 8px; }
+.rule-result-card summary { cursor: pointer; }
+.rule-result-card pre { overflow: auto; max-height: 24rem; padding: 10px; background: #f2f6fa; }
+.rule-results-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.rule-result-scroll { overflow: auto; }
+.rule-result-table { min-width: 100%; border-collapse: collapse; text-align: start; }
+.rule-result-table th, .rule-result-table td { padding: 6px 9px; text-align: start; border-bottom: 1px solid var(--border); }
+.rule-result-table th { white-space: nowrap; }
+.rule-case-detail { margin-top: 12px; }
