@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProofLens — 2-minute pitch</title>
+<style>
+:root{color-scheme:dark;--bg:#101514;--ink:#f2f5ef;--muted:#aab9b1;--line:#34423c;--mint:#9af2c4;--red:#ff9d91;--amber:#f7d28a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Arial,"Hiragino Sans","Yu Gothic","Noto Sans CJK JP",sans-serif}
+body{font-size:30px}
+.reveal{width:100%;height:100%}
+.reveal .slides{font-size:30px;text-align:left}
+body.offline .slides{position:absolute;width:1280px;height:720px;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--zoom,1));transform-origin:center}
+body.offline .slides>section{display:none;position:absolute;inset:0}
+body.offline .slides>section.active{display:block}
+.reveal .slides>section{height:720px;padding:0!important;text-align:left;background:var(--bg)}
+.slide{width:1280px;height:720px;padding:52px 68px 50px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;background:radial-gradient(ellipse at 100% 0%,#1d352b 0%,transparent 55%),var(--bg)}
+.kicker{font-size:17px;text-transform:uppercase;letter-spacing:2.6px;font-weight:700;color:var(--mint);margin:0 0 20px}
+h1,h2,h3,p{margin:0;letter-spacing:normal}
+.reveal h1,.reveal h2,.reveal h3{font-family:inherit;text-transform:none;color:var(--ink);font-weight:700;line-height:1.18}
+.reveal h1{font-size:110px;letter-spacing:-5px;margin:0 0 20px}
+.reveal h2{font-size:46px;letter-spacing:-1.5px;margin:0 0 23px}
+.reveal h3{font-size:30px;line-height:1.25}
+.lead{font-size:32px;line-height:1.5;color:var(--ink)}
+.muted{color:var(--muted)}
+.accent{color:var(--mint)}
+.bad{color:var(--red)}
+.mono,code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+.small{font-size:19px;line-height:1.5;color:var(--muted)}
+.note{font-size:17px;line-height:1.45;color:var(--muted)}
+.footer{position:absolute;bottom:24px;left:68px;right:68px;color:var(--muted);font-size:14px;letter-spacing:1px;display:flex;justify-content:space-between;align-items:center}
+.footer span:last-child{padding-right:120px}
+.rule{height:1px;background:var(--line);margin:22px 0}
+.cover{justify-content:center}
+.cover .kicker{margin-bottom:30px}
+.cover .lead{font-size:40px;font-weight:700;max-width:1120px;line-height:1.4}
+.cover .subtitle{margin-top:25px;font-size:24px;color:var(--muted);line-height:1.6}
+.mark{display:flex;gap:12px;position:absolute;top:58px;right:68px;align-items:center;font-size:21px;color:var(--muted)}
+.mark i{width:13px;height:13px;background:var(--mint);border-radius:50%;box-shadow:0 0 24px #9af2c455}
+.claim{display:flex;align-items:center;gap:24px;margin-top:30px;padding-top:23px;border-top:1px solid var(--line);font-size:22px;color:var(--muted)}
+.pill{display:inline-block;border-radius:50px;padding:8px 14px;font-size:17px;line-height:1.0;font-weight:bold;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.mint{background:#183d2d;color:var(--mint);border-color:#376b50}
+.pill.red{background:#452722;color:var(--red);border-color:#744139}
+.pill.amber{background:#3b3420;color:var(--amber);border-color:#625531}
+.flow-grid{display:grid;grid-template-columns:1fr 56px 1fr 56px 1fr;grid-template-rows:145px 145px;gap:16px 0;align-items:stretch;margin-top:25px}
+.node{border:1px solid var(--line);background:#18221e;border-radius:13px;padding:20px 22px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.node p{font-size:21px;line-height:1.35;color:var(--muted)}
+.node strong{font-size:25px}
+.node.out{grid-column:5;grid-row:1/3;background:#183a2b;border-color:#508765;padding:26px}
+.node.out strong{font-size:33px;color:var(--mint);line-height:1.3}
+.node.out p{color:#d0e2d7;margin-top:12px}
+.arr{display:flex;align-items:center;justify-content:center;font-size:33px;color:var(--muted)}
+.bottom-call{font-size:23px;line-height:1.5;margin-top:24px;color:var(--muted)}
+.bottom-call b{color:var(--ink)}
+.api-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:8px}
+.api-box{background:#18221e;border:1px solid var(--line);border-radius:13px;padding:24px;min-height:298px}
+.api-box .label{font-size:15px;font-weight:700;letter-spacing:1.5px;color:var(--mint);margin:0 0 14px}
+.api-box .sentence{font-size:25px;line-height:1.5;font-weight:700}
+.api-box pre{font-size:17px;line-height:1.6;margin:22px 0 0;white-space:pre-wrap;color:#cbdfd3}
+.api-box .result{display:flex;align-items:center;gap:16px;margin-top:16px}
+.api-box .result strong{font-size:37px;color:var(--mint)}
+.api-box ul{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:14px}
+.api-box li{font-size:20px;color:var(--muted);display:flex;align-items:center;gap:12px}
+.num{font-size:67px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+.metricline{display:flex;gap:32px;align-items:center;margin-top:21px}
+.metricline div{flex:1}
+.metricline strong{font-size:38px;color:var(--ink);display:block}
+.metricline p{font-size:19px;color:var(--muted);margin-top:6px}
+.compare{display:grid;grid-template-columns:1fr 60px 1fr;gap:12px;align-items:stretch;margin-top:7px}
+.state{padding:23px;border-radius:14px;border:1px solid var(--line);background:#18221e;position:relative}
+.state.before{border-color:#69423a}
+.state.after{border-color:#426e55}
+.state .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px}
+.state .top b{font-size:24px}
+.state pre{font-family:Consolas,"Liberation Mono",monospace;font-size:21px;line-height:1.3;white-space:pre-wrap;padding:12px;background:#101714;border-radius:6px;color:#e2e7e3;margin:0 0 15px}
+.grid8{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:18px 0 10px}
+.cell{height:66px;padding:8px 2px;border-radius:6px;text-align:center;background:#234534;border:1px solid #3c6a50;color:var(--mint);font-size:26px;font-weight:bold;line-height:1}
+.cell.badcell{background:#482922;border-color:#8c4c40;color:var(--red)}
+.cell small{font-size:12px;display:block;margin-top:8px;letter-spacing:.8px}
+.state .status{font-size:20px;margin-top:17px;font-weight:bold}
+.legend{font-size:16px;color:var(--muted);margin-top:12px}
+.takeaway{margin-top:20px;font-size:23px;line-height:1.4}
+.final-points{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:27px}
+.final-points>div{border-top:2px solid var(--mint);padding-top:18px;display:flex;flex-direction:column;gap:12px}
+.final-points h3{font-size:28px}
+.final-points p{font-size:20px;line-height:1.4;color:var(--muted)}
+.close{margin-top:40px;font-weight:700;font-size:36px;line-height:1.35;color:var(--mint)}
+.reveal aside.notes{display:none!important}
+#controls{position:fixed;bottom:14px;right:16px;display:flex;align-items:center;gap:5px;z-index:20}
+#controls button{border:1px solid #44574d;background:#17231e;color:var(--ink);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:14px;line-height:1.2}
+#controls button:disabled{opacity:.35;cursor:default}
+#counter{font-size:12px;min-width:38px;text-align:center;color:var(--muted)}
+#track{position:fixed;bottom:0;left:0;width:100%;height:3px;background:#24342c;z-index:25}
+#bar{height:100%;background:var(--mint);transition:width .2s}
+#speaker{position:fixed;z-index:50;left:50%;bottom:56px;transform:translateX(-50%);max-height:75vh;overflow:auto;background:#202d26f8;border:1px solid #547062;border-radius:12px;box-shadow:0 10px 50px #0009;width:min(860px,92vw);padding:20px 24px;font-size:16px;line-height:1.7;color:var(--ink)}
+#speaker h3{font-size:17px;color:var(--mint);margin-bottom:6px}
+#speaker p{margin:10px 0}
+#speaker[hidden]{display:none}
+@media print{html,body{overflow:visible;height:auto}body.offline .slides,.reveal .slides{position:static;transform:none!important;width:1280px!important;height:auto!important}body.offline .slides>section,.reveal .slides>section{position:relative!important;display:block!important;width:1280px;height:720px;page-break-after:always;break-after:page;visibility:visible!important;opacity:1!important;transform:none!important}#controls,#track,#speaker{display:none!important}@page{size:13.333in 7.5in;margin:0}}
+</style>
+</head>
+<body class="offline">
+<div class="reveal">
+<div class="slides">
+<section class="active">
+  <div class="slide cover">
+    <div class="mark"><i></i> OpenAI Hackathon · SDLC</div>
+    <p class="kicker">AI × FORMAL VERIFICATION</p>
+    <h1>Proof<span class="accent">Lens</span></h1>
+    <p class="lead">Does the code satisfy<br>what the user actually intended?</p>
+    <p class="subtitle">Bridge natural-language requirements and formal verification with Lean 4.</p>
+    <div class="claim"><span class="pill mint">OpenAI Decisions API</span><span class="pill">Lean 4</span><span> Requirements · Code review · Verification</span></div>
+    <div class="footer"><span>ProofLens</span><span>1 / 5</span></div>
+  </div>
+  <aside class="notes">
+    <h3>0:00–0:20 (20 sec)</h3>
+    <p>AI agents can write code, tests, and even proofs. But if the human requirement is misunderstood, we may prove the wrong property. ProofLens helps developers find that gap.</p>
+  </aside>
+</section>
+<section>
+  <div class="slide">
+    <p class="kicker">How it works</p>
+    <h2>Compare intent and behavior.</h2>
+    <p class="small">Example: production deployment. Eight combinations of CI, approval, and hotfix status.</p>
+    <div class="flow-grid">
+      <div class="node"><strong>Written requirement</strong><p>CI must always pass.</p></div>
+      <div class="arr">→</div>
+      <div class="node"><strong class="accent">Decisions API</strong><p>Classify expected behavior</p></div>
+      <div class="arr">↘</div>
+      <div class="node out"><strong>ProofLens<br>Dashboard</strong><p>8 scenario comparisons<br>Proof status<br>Concrete counterexamples</p></div>
+      <div class="node"><strong>Lean 4 function</strong><p>Code and invariant</p></div>
+      <div class="arr">→</div>
+      <div class="node"><strong class="accent">Lean 4 CLI</strong><p>Evaluate behavior and check the proof</p></div>
+      <div class="arr">↗</div>
+    </div>
+    <p class="bottom-call"><b>Two independent results</b> reveal which cases need review.</p>
+    <div class="footer"><span>ProofLens · Workflow</span><span>2 / 5</span></div>
+  </div>
+  <aside class="notes">
+    <h3>0:20–0:43 (23 sec)</h3>
+    <p>We evaluate the same eight input combinations in two independent ways. Decisions interprets the written requirement. Lean evaluates the function and checks a formal invariant. The dashboard shows disagreements and concrete counterexamples.</p>
+  </aside>
+</section>
+<section>
+  <div class="slide">
+    <p class="kicker">OpenAI Decisions API</p>
+    <h2>Turn requirements into structured decisions.</h2>
+    <div class="api-grid">
+      <div class="api-box">
+        <p class="label">INPUT · REQUIREMENT + SCENARIO</p>
+        <p class="sentence">“CI must always pass.<br>Hotfixes can skip approval.”</p>
+        <pre>CI passed     = false
+Admin approved = false
+Emergency fix  = true</pre>
+      </div>
+      <div class="api-box">
+        <p class="label">OUTPUT · CHOICE</p>
+        <div class="result"><strong>DENY</strong><span class="pill mint">Expected answer</span></div>
+        <ul>
+          <li><span class="pill">ALLOW</span> Permitted by the policy</li>
+          <li><span class="pill">DENY</span> Prohibited by the policy</li>
+          <li><span class="pill amber">UNSPECIFIED</span> Needs clarification</li>
+        </ul>
+      </div>
+    </div>
+    <div class="metricline">
+      <div><strong>8 questions / 1 request</strong><p>Up to 400 questions per request</p></div>
+      <div><strong class="mono" style="font-size:30px">gpt-6-luna</strong><p>Structured choice responses</p></div>
+    </div>
+    <p class="note" style="margin-top:16px">Only the requirement and scenario are sent. A human reviews the AI interpretation.</p>
+    <div class="footer"><span>ProofLens · Decisions API</span><span>3 / 5</span></div>
+  </div>
+  <aside class="notes">
+    <h3>0:43–1:08 (25 sec)</h3>
+    <p>We use the Decisions API's choice questions to classify every scenario as allow, deny, or unspecified. Eight questions go in one request, giving us structured results for the dashboard. The model never sees the implementation, and ambiguous requirements remain open for human review.</p>
+    <p><a style="color:#9af2c4" href="https://developers.openai.com/api/docs/guides/decisions" target="_blank" rel="noopener">Decisions API documentation</a></p>
+  </aside>
+</section>
+<section>
+  <div class="slide">
+    <p class="kicker">Demo scenario · expected outcomes</p>
+    <h2>A hotfix exception bypasses CI.</h2>
+    <div class="compare">
+      <div class="state before">
+        <div class="top"><b>Before</b><span class="pill red">2 mismatches</span></div>
+        <pre>(ci &amp;&amp; approved) <span class="bad">|| hotfix</span></pre>
+        <div class="num bad">75<span style="font-size:40px">%</span></div>
+        <div class="small">6 / 8 scenarios match</div>
+        <div class="grid8" aria-label="Scenarios 001 and 011 disagree">
+          <div class="cell">✓<small>000</small></div><div class="cell badcell">×<small>001</small></div><div class="cell">✓<small>010</small></div><div class="cell badcell">×<small>011</small></div><div class="cell">✓<small>100</small></div><div class="cell">✓<small>101</small></div><div class="cell">✓<small>110</small></div><div class="cell">✓<small>111</small></div>
+        </div>
+        <p class="status bad">× CI invariant violated</p>
+      </div>
+      <div class="arr" style="font-size:42px">→</div>
+      <div class="state after">
+        <div class="top"><b>After</b><span class="pill mint">0 mismatches</span></div>
+        <pre><span class="accent">ci &amp;&amp;</span> (approved || hotfix)</pre>
+        <div class="num accent">100<span style="font-size:40px">%</span></div>
+        <div class="small">8 / 8 scenarios match</div>
+        <div class="grid8" aria-label="All eight scenarios match">
+          <div class="cell">✓<small>000</small></div><div class="cell">✓<small>001</small></div><div class="cell">✓<small>010</small></div><div class="cell">✓<small>011</small></div><div class="cell">✓<small>100</small></div><div class="cell">✓<small>101</small></div><div class="cell">✓<small>110</small></div><div class="cell">✓<small>111</small></div>
+        </div>
+        <p class="status accent">✓ CI invariant holds</p>
+      </div>
+    </div>
+    <p class="takeaway"><b>Counterexample</b> — CI fails + emergency hotfix. Policy denies, code allows.</p>
+    <p class="legend">Three bits = CI / approval / hotfix. Illustrative expected outcomes.</p>
+    <div class="footer"><span>ProofLens · Demo</span><span>4 / 5</span></div>
+  </div>
+  <aside class="notes">
+    <h3>1:08–1:45 (37 sec)</h3>
+    <p>Consider a deployment rule where CI must always pass. A misplaced OR lets emergency fixes bypass CI entirely. We expect two mismatches out of eight scenarios, and a counterexample to the CI invariant. After applying the prepared fix, all eight scenarios align and the invariant holds. These are the expected demo outcomes.</p>
+  </aside>
+</section>
+<section>
+  <div class="slide">
+    <p class="kicker">Why it matters</p>
+    <h2>Software quality in the AI era.</h2>
+    <p class="lead">Bring formal verification into everyday software development.</p>
+    <div class="final-points">
+      <div><h3>Requirements</h3><p>Identify ambiguous or missing requirements.</p></div>
+      <div><h3>Code review</h3><p>Find concrete gaps between intent and implementation.</p></div>
+      <div><h3>Verification</h3><p>Check formal invariants and surface counterexamples.</p></div>
+    </div>
+    <p class="close">AI interprets intent.<br>Lean proves properties.<br>ProofLens reveals the gap.</p>
+    <div class="footer"><span>ProofLens</span><span>5 / 5</span></div>
+  </div>
+  <aside class="notes">
+    <h3>1:45–2:00 (15 sec)</h3>
+    <p>ProofLens brings formal methods into everyday software reviews. AI interprets intent. Lean proves properties. ProofLens reveals the gap. Thank you.</p>
+  </aside>
+</section>
+</div>
+</div>
+<div id="controls" aria-label="Slide controls">
+  <button id="prev" aria-label="Previous" title="Previous (←)">←</button><span id="counter"></span><button id="next" aria-label="Next" title="Next (→)">→</button>
+  <button id="notes" title="Speaker notes (N)" aria-label="Speaker notes">N</button><button id="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>
+</div>
+<div id="track"><div id="bar"></div></div>
+<div id="speaker" hidden aria-label="Speaker notes"></div>
+<script>
+(() => {
+  const pages = Array.from(document.querySelectorAll(".slides > section"));
+  const prev = document.getElementById("prev"), next = document.getElementById("next"), speaker = document.getElementById("speaker");
+  const notes = document.getElementById("notes"), counter = document.getElementById("counter");
+  let index = 0, deck = null;
+  function resize(){
+    document.documentElement.style.setProperty("--zoom", Math.min(innerWidth/1280, innerHeight/720));
+  }
+  function update(){
+    pages.forEach((p,i)=>p.classList.toggle("active",i===index));
+    prev.disabled=index===0;next.disabled=index===pages.length-1;
+    counter.textContent=(index+1)+" / "+pages.length;
+    document.getElementById("bar").style.width=((index+1)*100/pages.length)+"%";
+    if(!speaker.hidden) speaker.innerHTML=pages[index].querySelector("aside.notes").innerHTML;
+  }
+  function go(to){
+    index=Math.max(0,Math.min(pages.length-1,to));
+    if(deck)deck.slide(index);
+    update();
+  }
+  function toggleNotes(){
+    speaker.hidden=!speaker.hidden;notes.setAttribute("aria-pressed",String(!speaker.hidden));update();
+  }
+  function full(){
+    if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+    else document.documentElement.requestFullscreen?.().catch(()=>{});
+  }
+  prev.onclick=()=>go(index-1);next.onclick=()=>go(index+1);notes.onclick=toggleNotes;document.getElementById("fullscreen").onclick=full;
+  window.addEventListener("resize",resize);
+  document.addEventListener("keydown",e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.("input,textarea"))return;
+    if(e.key.toLowerCase()==="n"){e.preventDefault();toggleNotes();return;}
+    if(e.key.toLowerCase()==="f"){e.preventDefault();full();return;}
+    if(e.key==="Escape"&&!speaker.hidden){speaker.hidden=true;notes.setAttribute("aria-pressed","false");}
+    if(["ArrowRight","ArrowDown","PageDown"," "].includes(e.key)){e.preventDefault();go(index+1);}
+    if(["ArrowLeft","ArrowUp","PageUp"].includes(e.key)){e.preventDefault();go(index-1);}
+    if(e.key==="Home"){e.preventDefault();go(0);}
+    if(e.key==="End"){e.preventDefault();go(pages.length-1);}
+  });
+  resize();update();
+  // Standard Reveal.js structure, with a local navigation fallback if the CDN is unavailable.
+  if(new URLSearchParams(location.search).has("offline")) return;
+  const base="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/";
+  const css=document.createElement("link");css.rel="stylesheet";css.href=base+"reveal.css";css.media="not all";
+  const js=document.createElement("script");js.src=base+"reveal.js";js.async=true;
+  let hasStyle=false,hasScript=false,cancelled=false;
+  const timer=setTimeout(()=>{cancelled=true;css.remove();js.remove();},4000);
+  async function start(){
+    if(cancelled||!hasStyle||!hasScript||typeof Reveal==="undefined")return;
+    clearTimeout(timer);
+    try {
+      css.media="all";
+      document.body.classList.remove("offline");
+      const current=index;
+      const instance=new Reveal(document.querySelector(".reveal"),{width:1280,height:720,margin:0,center:false,controls:false,progress:false,keyboard:false,hash:false,transition:"fade",backgroundTransition:"none",overview:false,touch:true});
+      await instance.initialize();
+      deck=instance;
+      deck.on("slidechanged",event=>{index=event.indexh;update()});
+      go(current);
+      document.documentElement.dataset.renderer="reveal";
+    }catch(error){
+      css.remove();document.body.classList.add("offline");deck=null;resize();update();
+    }
+  }
+  css.onload=()=>{hasStyle=true;start()};
+  js.onload=()=>{hasScript=true;start()};
+  css.onerror=js.onerror=()=>{cancelled=true;clearTimeout(timer);css.remove();js.remove();};
+  document.head.append(css,js);
+})();
+</script>
+</body>
+</html>

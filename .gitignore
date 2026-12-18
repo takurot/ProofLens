@@ -1,0 +1,11 @@
+/.lake/
+/node_modules/
+/.next/
+/next-env.d.ts
+/coverage/
+/test-results/
+/playwright-report/
+/.env*
+!/.env.example
+*.tsbuildinfo
+.DS_Store

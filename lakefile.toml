@@ -1,0 +1,6 @@
+name = "lean4_visualize"
+defaultTargets = ["lean4_visualize"]
+
+[[lean_exe]]
+name = "lean4_visualize"
+root = "Main"
