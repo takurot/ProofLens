@@ -1,4 +1,4 @@
-import { scenarios, type Expr } from "./expression";
+import { scenarios, type Expr } from "./expression.ts";
 
 function render(expr: Expr, names: readonly string[], result?: string): string {
   const recurse = (child: Expr): string => render(child, names, result);

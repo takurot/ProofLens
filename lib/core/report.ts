@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto';
-import { version } from '../../package.json';
-import { evaluate, parseExpression, scenarios, unconstrained, type Expr } from './expression';
-import { generate } from './generate';
-import { parseRule, type Rule } from './input';
-import { LEAN_VERSION, runLean, type Run } from './runner';
+import packageInfo from '../../package.json' with { type: 'json' };
+import { evaluate, parseExpression, scenarios, unconstrained, type Expr } from './expression.ts';
+import { generate } from './generate.ts';
+import { parseRule, type Rule } from './input.ts';
+import { LEAN_VERSION, runLean, type Run } from './runner.ts';
+
+const { version } = packageInfo;
 
 type ExitCode = 0 | 1 | 2;
 type TheoremStatus = 'proved' | 'counterexample' | 'unproved' | 'error' | 'inconsistent';
 type RowStatus = 'failure' | 'undetermined' | 'match' | 'mismatch';
 type Case = ReturnType<typeof scenarios>[number];
 type Assertion = { id: string; expr: Expr };
+export type LeanSource = { variant: 'baseline' | 'candidate'; theoremId?: string; code: string };
 
 function hash(input: Uint8Array | string) {
   return createHash('sha256').update(input).digest('hex');
@@ -105,7 +108,7 @@ function analyze(rule: Rule, cases: readonly Case[], expr: Expr, assertions: rea
   return { rows, summary, theorems, executionError, passed };
 }
 
-export async function check(input: Uint8Array, run = runLean, signal?: AbortSignal) {
+export async function verify(input: Uint8Array, run = runLean, signal?: AbortSignal) {
   const header = { reportVersion: 1 as const, toolVersion: version, leanVersion: LEAN_VERSION, inputHash: hash(input) };
   let prepared: ReturnType<typeof prepare>;
   let rule: Rule;
@@ -113,18 +116,21 @@ export async function check(input: Uint8Array, run = runLean, signal?: AbortSign
     rule = parseRule(input);
     prepared = prepare(rule);
   } catch (error) {
-    return { ...header, exitCode: 2 as const, error: 'invalid-input' as const,
-      reason: error instanceof Error ? error.message : 'Invalid rule' };
+    return { report: { ...header, exitCode: 2 as const, error: 'invalid-input' as const,
+      reason: error instanceof Error ? error.message : 'Invalid rule' }, sources: [] };
   }
 
   const { baseline: before, candidate: after, assertions } = prepared;
   const cases = scenarios(rule.inputs.length);
-  const sources = (expr: Expr) => [
-    generate(rule.inputs.length, expr),
-    ...assertions.map(({ expr: assertion }) => generate(rule.inputs.length, expr, assertion)),
+  const forVariant = (variant: LeanSource['variant'], expr: Expr): LeanSource[] => [
+    { variant, code: generate(rule.inputs.length, expr) },
+    ...assertions.map(({ id, expr: assertion }) => ({
+      variant, theoremId: id, code: generate(rule.inputs.length, expr, assertion),
+    })),
   ];
-  const baselineSources = before === undefined ? [] : sources(before);
-  const generated = [...baselineSources, ...sources(after)];
+  const baselineSources = before === undefined ? [] : forVariant('baseline', before);
+  const sources = [...baselineSources, ...forVariant('candidate', after)];
+  const generated = sources.map(({ code }) => code);
   const runs = await run(generated, signal).catch(() => []);
   const baseline = before === undefined ? null
     : analyze(rule, cases, before, assertions, runs.slice(0, baselineSources.length));
@@ -136,6 +142,12 @@ export async function check(input: Uint8Array, run = runLean, signal?: AbortSign
   const errors = [baseline?.executionError, candidate.executionError];
   const error = errors.includes('inconsistent') ? 'inconsistent' : errors.includes('lean-execution') ? 'lean-execution' : null;
   const exitCode: ExitCode = error ? 2 : candidate.passed ? 0 : 1;
-  return { ...header, exitCode, error, generatedHash: hash(JSON.stringify(generated)),
-    inputs: rule.inputs, baseline, candidate, changed };
+  return { report: { ...header, exitCode, error, generatedHash: hash(JSON.stringify(generated)),
+    inputs: rule.inputs, baseline, candidate, changed }, sources };
+}
+
+export type VerificationReport = Awaited<ReturnType<typeof verify>>['report'];
+
+export async function check(input: Uint8Array, run = runLean, signal?: AbortSignal): Promise<VerificationReport> {
+  return (await verify(input, run, signal)).report;
 }
